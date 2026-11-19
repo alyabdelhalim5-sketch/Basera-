@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_app_clean/service/model_service.dart';
+import 'package:flutter_app_clean/widgets/custom_button.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:http/http.dart' as http;
 
@@ -25,7 +28,7 @@ class _HomePageState extends State<HomePage> {
   late FlutterTts _flutterTts;
   late OnDeviceTranslator _onDeviceTranslator;
   bool isSpeaking = false;
-
+  final ModelService _modelService = ModelService();
   @override
   void initState() {
     super.initState();
@@ -36,7 +39,7 @@ class _HomePageState extends State<HomePage> {
     );
     _initializeControllerFuture = _controller.initialize();
     _initTts();
-    _initTranslator(); 
+    _initTranslator();
   }
 
   void _initTts() {
@@ -100,7 +103,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _controller.dispose();
     _flutterTts.stop();
-    _onDeviceTranslator.close(); 
+    _onDeviceTranslator.close();
     super.dispose();
   }
 
@@ -109,54 +112,90 @@ class _HomePageState extends State<HomePage> {
       await _initializeControllerFuture;
       final XFile image = await _controller.takePicture();
       final savedImage = File(image.path);
+
+      if (!mounted) return;
       setState(() {
         capturedImage = savedImage;
-        result = 'Uploading image...';
+        result = 'Analyzing image...';
       });
-      await _postData(live_photo: savedImage);
+
+      await _analyzeCapturedImage(livePhoto: savedImage);
     } catch (e) {
       debugPrint('Error taking picture: $e');
+      if (!mounted) return;
       setState(() {
         result = 'Error taking picture: $e';
       });
     }
   }
 
-  Future<void> _postData({required File live_photo}) async {
+  Future<void> _analyzeCapturedImage({required File livePhoto}) async {
     try {
-      final Uri apiUrl = Uri.parse('http://192.168.100.5:8000/analyze-image');
-      var request = http.MultipartRequest('POST', apiUrl);
-      request.files.add(
-        await http.MultipartFile.fromPath('file', live_photo.path),
+      final String descriptionText = await _modelService.analyzeImage(
+        live_photo: livePhoto,
       );
-      var streamedResponse = await request.send();
-      var response = await http.Response.fromStream(streamedResponse);
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final descriptionText = data['description'] ?? 'Success';
+      final String translatedText = await _onDeviceTranslator.translateText(
+        descriptionText,
+      );
 
-        final translatedText = await _onDeviceTranslator.translateText(
-          descriptionText,
-        );
+      if (!mounted) return;
+      setState(() {
+        result = translatedText;
+      });
 
-        setState(() {
-          result = translatedText;
-        });
-
-        // 2. Set TTS language to Arabic and speak the translation
-        await _flutterTts.setLanguage("ar-SA");
-        await _flutterTts.speak(translatedText);
-      } else {
-        throw Exception(
-          'Failed to post data ${response.statusCode}\n${response.body}',
-        );
-      }
+      await _flutterTts.setLanguage('ar-SA');
+      await _flutterTts.speak(translatedText);
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         result = 'Error: $e';
       });
-      debugPrint('API error: $e');
+      debugPrint('Analyze error: $e');
+    }
+  }
+
+  // }
+
+  Future<void> _processImageOCR() async {
+    if (capturedImage == null) return;
+
+    try {
+      setState(() {
+        result = 'Extracting English text (OCR)...';
+      });
+
+      final inputImage = InputImage.fromFilePath(capturedImage!.path);
+      final textRecognizer = TextRecognizer(
+        script: TextRecognitionScript.latin,
+      );
+      final RecognizedText recognizedText = await textRecognizer.processImage(
+        inputImage,
+      );
+
+      String extractedText = recognizedText.text;
+      await textRecognizer.close();
+
+      if (extractedText.isEmpty) {
+        setState(() {
+          result = 'No text found in the image.';
+        });
+        await _flutterTts.setLanguage("en-US");
+        await _flutterTts.speak("No text found in the image.");
+        return;
+      }
+
+      setState(() {
+        result = extractedText;
+      });
+
+      await _flutterTts.setLanguage("en-US");
+      await _flutterTts.speak(extractedText);
+    } catch (e) {
+      setState(() {
+        result = 'OCR Error: $e';
+      });
+      debugPrint('OCR error: $e');
     }
   }
 
@@ -167,48 +206,85 @@ class _HomePageState extends State<HomePage> {
       body: Column(
         children: [
           Expanded(
-            child: capturedImage != null
-                ? Image.file(capturedImage!, fit: BoxFit.contain)
-                : FutureBuilder<void>(
-                    future: _initializeControllerFuture,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.done) {
-                        return CameraPreview(_controller);
-                      }
-                      return const Center(child: CircularProgressIndicator());
-                    },
+            flex: capturedImage != null ? 1 : 5,
+            child: Container(
+              width: double.infinity,
+              color: Colors.black,
+              child: capturedImage != null
+                  ? Image.file(capturedImage!, fit: BoxFit.contain)
+                  : FutureBuilder<void>(
+                      future: _initializeControllerFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.done) {
+                          return CameraPreview(_controller);
+                        }
+                        return const Center(child: CircularProgressIndicator());
+                      },
+                    ),
+            ),
+          ),
+
+          if (capturedImage != null)
+            Expanded(
+              flex: 1,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16.0),
+                margin: const EdgeInsets.all(12.0),
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(12.0),
+                  border: Border.all(color: Colors.grey.shade400),
+                ),
+                child: SingleChildScrollView(
+                  child: Text(
+                    result.isEmpty ? 'processing...' : result,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    textAlign: TextAlign.start,
                   ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(12.0),
-            margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            decoration: BoxDecoration(
-              color: Colors.grey[200],
-              borderRadius: BorderRadius.circular(8.0),
+                ),
+              ),
             ),
-            child: Text(
-              result.isEmpty ? 'take picture to analyze' : result,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-              textAlign: TextAlign.center,
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 12.0,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 if (capturedImage != null)
-                  ElevatedButton(
-                    onPressed: () => setState(() {
-                      capturedImage = null;
-                      result = '';
-                    }),
-                    child: const Text('Retake'),
+                  CustomButton(
+                    onTap: () async {
+                      await _flutterTts.stop();
+                      setState(() {
+                        capturedImage = null;
+                        result = '';
+                      });
+                    },
+                    text: 'Retake',
                   ),
-                ElevatedButton.icon(
-                  onPressed: capturedImage == null ? _takePicture : null,
-                  icon: const Icon(Icons.camera_alt),
-                  label: const Text('Capture'),
+                CustomButton(onTap: _takePicture, text: 'Analyze'),
+                CustomButton(
+                  text: 'OCR',
+                  onTap: () async {
+                    if (capturedImage == null) {
+                      try {
+                        await _initializeControllerFuture;
+                        final XFile image = await _controller.takePicture();
+                        setState(() {
+                          capturedImage = File(image.path);
+                        });
+                      } catch (e) {
+                        debugPrint('Error taking picture for OCR: $e');
+                        return;
+                      }
+                    }
+                    await _processImageOCR();
+                  },
                 ),
               ],
             ),
