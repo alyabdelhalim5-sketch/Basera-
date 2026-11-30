@@ -4,7 +4,7 @@ FastAPI backend use `HuggingFaceTB/SmolVLM-500M-Instruct` for generating descrip
 
 ## 1. how to run backend
 
-###1. Install dependencies:
+### 1. Install dependencies:
 ```
 pip install -r requirements.txt
 ```
