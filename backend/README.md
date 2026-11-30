@@ -25,7 +25,7 @@ macOS / Linux: Run ifconfig or ip a.
 
 ### 2. Make sure your laptop's firewall allows incoming connections on port 8000.
 
-###3. Set the Flutter app API URL to:
+### 3. Set the Flutter app API URL to:
 ```
 http://<YOUR-LAPTOP-IPV4>:8000/analyze-image
 ```
@@ -34,7 +34,7 @@ If your phone is on mobile data or a different network from your laptop, a local
 
 ## 3. How to Install & Use ngrok
 
-### 1.Install ngrok:
+### 1. Install ngrok:
 
 Windows (Command Prompt / PowerShell):
 ```
@@ -44,13 +44,13 @@ macOS (Homebrew):
 ```
 ngrok config add-authtoken YOUR_AUTHTOKEN
 ```
-### 2.Link your free ngrok account (one-time setup):
+### 2. Link your free ngrok account (one-time setup):
 
 Create a free account at ngrok.com and copy your authtoken from the dashboard.
 ```
 ngrok config add-authtoken YOUR_AUTHTOKEN
 ```
-### 3.Expose port 8000:
+### 3. Expose port 8000:
 Keep uvicorn main_api:app --host 0.0.0.0 --port 8000 running in your first terminal.
 
 Open a second terminal and run:
