@@ -12,7 +12,7 @@ permissions:
 jobs:
 
   # =========================
-  # ANDROID BUILD
+  # ANDROID BUILDs
   # =========================
   build-android:
     name: Build Android APK
