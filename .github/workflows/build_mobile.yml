@@ -37,18 +37,18 @@ jobs:
           cache: true
 
       - name: Install Dependencies
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: flutter pub get
 
       - name: Build Android APK
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: flutter build apk --release
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: Basera-Android-APK
-          path: basera_flutter/build/app/outputs/flutter-apk/app-release.apk
+          path: baseera_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -78,7 +78,7 @@ jobs:
           pod --version
 
       - name: Generate iOS Project if Missing
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: |
           if [ ! -f ios/Runner.xcodeproj/project.pbxproj ] || [ ! -f ios/Podfile ]; then
             flutter create --platforms=ios .
@@ -87,10 +87,11 @@ jobs:
           fi
 
       - name: Configure iOS Deployment Target
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           podfile = Path("ios/Podfile")
           lines = podfile.read_text().splitlines()
@@ -112,7 +113,6 @@ jobs:
           project = Path("ios/Runner.xcodeproj/project.pbxproj")
 
           if project.exists():
-              import re
               content = project.read_text()
               content = re.sub(
                   r"IPHONEOS_DEPLOYMENT_TARGET = [^;]+;",
@@ -121,11 +121,11 @@ jobs:
               )
               project.write_text(content)
 
-          print("iOS deployment target configured to 14.0")
+          print("iOS deployment target configured.")
           PY
 
       - name: Configure iOS Permissions
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: |
           INFO_PLIST="ios/Runner/Info.plist"
 
@@ -155,19 +155,19 @@ jobs:
           echo "iOS permissions configured."
 
       - name: Install Flutter Dependencies
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: flutter pub get
 
       - name: Install CocoaPods
-        working-directory: basera_flutter/ios
+        working-directory: baseera_app/ios
         run: pod install --repo-update
 
       - name: Build iOS Release
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: flutter build ios --release --no-codesign
 
       - name: Verify iOS Build
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: |
           if [ ! -d "build/ios/iphoneos/Runner.app" ]; then
             echo "ERROR: Runner.app was not generated."
@@ -177,7 +177,7 @@ jobs:
           echo "iOS application successfully built."
 
       - name: Package IPA
-        working-directory: basera_flutter
+        working-directory: baseera_app
         run: |
           rm -rf Payload Basera.ipa
 
@@ -199,7 +199,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Basera-iOS-iPhone-IPA
-          path: basera_flutter/Basera.ipa
+          path: baseera_app/Basera.ipa
           if-no-files-found: error
           retention-days: 14
-
