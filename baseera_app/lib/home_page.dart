@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -8,7 +7,6 @@ import 'package:flutter_app_clean/widgets/custom_button.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
-import 'package:http/http.dart' as http;
 
 class HomePage extends StatefulWidget {
   final CameraDescription camera;
